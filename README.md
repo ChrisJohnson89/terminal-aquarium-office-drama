@@ -2,18 +2,7 @@
 
 A deeply unnecessary terminal aquarium where little ASCII fish swim around and generate workplace drama.
 
-```text
-+-------------------- TERMINAL AQUARIUM: Q3 REEF REVIEW --------------------+
-|                                                                            |
-|      o             ><>                         O                           |
-|                                                                            |
-|                  Glubbert, Senior Bubble Strategist                        |
-|                                                                            |
-|~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~|
-+----------------------------------------------------------------------------+
- Glubbert scheduled a sync about having fewer syncs.
- Ctrl-C to exit | productivity impact: unmeasurable
-```
+![Terminal Aquarium With Office Drama](assets/terminal-aquarium-office-drama.gif)
 
 ## Run
 
