@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""Terminal Aquarium With Office Drama."""
+
+from __future__ import annotations
+
+import argparse
+import random
+import shutil
+import signal
+import sys
+import time
+from dataclasses import dataclass
+
+
+CLEAR = "\033[2J"
+HIDE_CURSOR = "\033[?25l"
+SHOW_CURSOR = "\033[?25h"
+
+FISH_PROFILES = [
+    ("Glubbert", "Senior Bubble Strategist"),
+    ("Fin Diesel", "DevOps Tuna"),
+    ("Bubblesworth", "VP of Current Affairs"),
+    ("Marina", "Chief Reef Officer"),
+    ("Gilliam", "Junior Plankton Analyst"),
+    ("Clamanda", "Shell Reliability Engineer"),
+    ("Janet from Kelp", "People Ops Anemone"),
+    ("Swimothy", "Coral Scrum Master"),
+    ("Tuna Turner", "Brand Evangelist"),
+    ("Codrick", "Backend Barnacle"),
+    ("Sashimi Steve", "Incident Commander"),
+    ("Mackerelmore", "Growth Hackerfish"),
+    ("Gill Gates", "Principal Architect"),
+    ("Reef Witherspoon", "Legal Clam"),
+    ("Salmon Cowell", "Performance Reviewer"),
+    ("Betta Midler", "Culture Champion"),
+    ("Eel Musk", "Visionary Intern"),
+    ("TroutKast", "Playlist Operations"),
+    ("Kelp Kardashian", "Influencer Relations"),
+    ("Anchovy Hopkins", "Staff Debugger"),
+    ("Fishgerald", "Documentation Lead"),
+    ("Clippy Clam", "AI Enablement"),
+    ("Sardina", "Procurement Minnow"),
+    ("Wanda Wave", "Release Captain"),
+    ("Captain Carp", "OKR Admiral"),
+    ("Prawn Paul", "Finance Shrimp"),
+    ("Nemo Nobody", "Stealth Contractor"),
+    ("Molly Metrics", "Analytics Guppy"),
+    ("Barracuda Brenda", "Security Review"),
+    ("Larry Lagoon", "Facilities Fish"),
+    ("Dory Data", "Data Lake Owner"),
+    ("Halibut Hannah", "UX Researcher"),
+    ("Miso Cod", "Platform Chef"),
+    ("Perch Perkins", "Sales Enablement"),
+    ("Guppy Goldberg", "Standup Host"),
+    ("Ronnie Roe", "Recruiting Fry"),
+    ("Patty Plankton", "Snack Coordinator"),
+    ("Kevin Koi", "Quarterly Planning"),
+    ("Oscar Orca", "Executive Sponsor"),
+    ("Sole Goodman", "Compliance Counsel"),
+    ("Pike Tyson", "Escalation Manager"),
+    ("Flounder Pounder", "Load Tester"),
+    ("Ada Angler", "Machine Learning"),
+    ("Linus Lobster", "Kernel Whisperer"),
+    ("Pearl Jam", "Internal Comms"),
+    ("Shrim Shady", "Shadow IT"),
+    ("Coral Carl", "Design Systems"),
+    ("Manta Maria", "Partnerships"),
+    ("Krilliam", "Junior Synergy"),
+    ("Sue Nami", "Disaster Recovery"),
+]
+
+EVENTS = [
+    "{name} scheduled a sync about having fewer syncs.",
+    "{name} has left the reef.",
+    "{name} says the roadmap is mostly vibes and seaweed.",
+    "{name} got promoted to {title}, somehow.",
+    "{name} opened a ticket called 'the ocean is too wet'.",
+    "{name} is circling back after literally circling.",
+    "{name} put bubble alignment on the agenda.",
+    "{name} asked if kelp counts as cloud storage.",
+    "{name} muted the all-fins channel.",
+    "{name} is blocked by an upstream current.",
+    "{name} marked the plankton migration as P0.",
+    "{name} says this could have been a bubble.",
+    "{name} is out of office, still visibly in aquarium.",
+    "{name} requested a deeper dive. Everyone is already underwater.",
+    "{name} force-pushed to the coral branch.",
+    "{name} is waiting on stakeholder buy-in from a sponge.",
+    "{name} says the tank is not production-ready.",
+    "{name} moved the deadline to low tide.",
+    "{name} renamed the incident channel again.",
+    "{name} is investigating a suspiciously round pebble.",
+    "{name} wrote a 14-page RFC for lunch.",
+    "{name} asked whether the bubbles are billable.",
+    "{name} escalated the kelp outage to leadership.",
+    "{name} needs one more approval from Legal Clam.",
+    "{name} shipped directly to the reef and regrets nothing.",
+    "{name} says morale improves when the snacks float.",
+    "{name} declared the sprint goal emotionally complete.",
+    "{name} found a race condition in the tide schedule.",
+    "{name} wants to A/B test the aquarium glass.",
+    "{name} added 'circle back' to the incident timeline.",
+]
+
+RARE_EVENTS = [
+    "BOARD MEETING: Oscar Orca has entered the tank. Everyone looks busy.",
+    "ALL-HANDS: the microphone is wet and nobody can share slides.",
+    "SEV-1: the decorative castle is down in us-east-reef-1.",
+    "REORG: all fish now report to a slightly larger fish.",
+    "PERF REVIEW: someone described a bubble as 'not strategic enough'.",
+]
+
+FISH_RIGHT = ["><(((('>", "><>", ">=>", "><((*>", ">-<))>"]
+FISH_LEFT = ["<'))))><", "<><", "<=<", "<*))><", "<((-<"]
+BUBBLES = [".", "o", "O"]
+
+
+@dataclass
+class Fish:
+    name: str
+    title: str
+    x: float
+    y: int
+    speed: float
+    direction: int
+    shape_right: str
+    shape_left: str
+    visible_label_frames: int = 0
+
+    @property
+    def shape(self) -> str:
+        return self.shape_right if self.direction > 0 else self.shape_left
+
+
+@dataclass
+class Bubble:
+    x: int
+    y: float
+    speed: float
+
+
+def move_to(row: int, col: int) -> str:
+    return f"\033[{row};{col}H"
+
+
+def fit(text: str, width: int) -> str:
+    return text[:width].ljust(width)
+
+
+def place(lines: list[list[str]], row: int, col: int, text: str) -> None:
+    if row < 0 or row >= len(lines) or col >= len(lines[row]):
+        return
+    start = max(0, col)
+    offset = start - col
+    for index, char in enumerate(text[offset:], start=start):
+        if index >= len(lines[row]):
+            break
+        lines[row][index] = char
+
+
+def draw_border(lines: list[list[str]], width: int, tank_height: int) -> None:
+    top = "+" + "-" * (width - 2) + "+"
+    bottom = "+" + "-" * (width - 2) + "+"
+    lines[0][:] = list(top)
+    lines[tank_height - 1][:] = list(bottom)
+    for row in range(1, tank_height - 1):
+        lines[row][0] = "|"
+        lines[row][width - 1] = "|"
+
+
+def make_fish(width: int, height: int, used_names: set[str]) -> Fish:
+    available = [profile for profile in FISH_PROFILES if profile[0] not in used_names]
+    name, title = random.choice(available or FISH_PROFILES)
+    used_names.add(name)
+    direction = random.choice([-1, 1])
+    return Fish(
+        name=name,
+        title=title,
+        x=float(random.randint(2, max(3, width - 12))),
+        y=random.randint(3, max(3, height - 7)),
+        speed=random.uniform(0.12, 0.62),
+        direction=direction,
+        shape_right=random.choice(FISH_RIGHT),
+        shape_left=random.choice(FISH_LEFT),
+    )
+
+
+def make_bubble(width: int, height: int) -> Bubble:
+    return Bubble(
+        x=random.randint(2, max(3, width - 3)),
+        y=float(random.randint(4, max(4, height - 5))),
+        speed=random.uniform(0.12, 0.48),
+    )
+
+
+def render(fishes: list[Fish], bubbles: list[Bubble], event: str, frame: int) -> None:
+    width, height = shutil.get_terminal_size((92, 28))
+    width = max(48, width)
+    height = max(16, height)
+    tank_height = height - 2
+    lines = [list(" " * width) for _ in range(tank_height)]
+
+    draw_border(lines, width, tank_height)
+    title = f" TERMINAL AQUARIUM: Q{(frame // 80) % 4 + 1} REEF REVIEW "
+    place(lines, 0, max(2, (width - len(title)) // 2), title)
+    place(lines, tank_height - 4, 1, "~" * (width - 2))
+
+    for bubble in bubbles:
+        if 1 <= int(bubble.y) < tank_height - 1:
+            place(lines, int(bubble.y), bubble.x, random.choice(BUBBLES))
+
+    for fish in fishes:
+        row = max(1, min(tank_height - 2, fish.y))
+        col = max(1, min(width - len(fish.shape) - 1, int(fish.x)))
+        place(lines, row, col, fish.shape)
+
+        if fish.visible_label_frames > 0:
+            label = f" {fish.name}, {fish.title} "
+            label_col = max(1, min(width - len(label) - 1, col - len(label) // 2))
+            place(lines, max(1, row - 1), label_col, label)
+
+    sys.stdout.write(move_to(1, 1))
+    for line in lines:
+        sys.stdout.write("".join(line) + "\n")
+    sys.stdout.write(fit(" " + event, width) + "\n")
+    sys.stdout.write(fit(" Ctrl-C to exit | productivity impact: unmeasurable", width))
+    sys.stdout.flush()
+
+
+def cleanup(*_: object) -> None:
+    sys.stdout.write(SHOW_CURSOR + "\n")
+    sys.stdout.flush()
+    raise SystemExit
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="A useless terminal aquarium full of office drama.")
+    parser.add_argument("--fish", type=int, default=10, help="active fish on screen, default: 10")
+    parser.add_argument("--speed", type=float, default=1.0, help="animation speed multiplier, default: 1.0")
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    signal.signal(signal.SIGINT, cleanup)
+    signal.signal(signal.SIGTERM, cleanup)
+
+    width, height = shutil.get_terminal_size((92, 28))
+    active_fish = min(18, max(3, args.fish))
+    bubble_count = min(32, max(10, width // 5))
+    used_names: set[str] = set()
+    fishes = [make_fish(width, height, used_names) for _ in range(active_fish)]
+    bubbles = [make_bubble(width, height) for _ in range(bubble_count)]
+    event = "All fins standup begins. Nobody knows who owns the sponge."
+
+    sys.stdout.write(CLEAR + HIDE_CURSOR)
+    frame = 0
+    while True:
+        width, height = shutil.get_terminal_size((92, 28))
+
+        for fish in fishes:
+            fish.x += fish.speed * fish.direction
+            if fish.x < 2:
+                fish.x = 2
+                fish.direction = 1
+            if fish.x > width - len(fish.shape) - 2:
+                fish.x = width - len(fish.shape) - 2
+                fish.direction = -1
+            if random.random() < 0.025:
+                fish.y = max(2, min(height - 7, fish.y + random.choice([-1, 1])))
+            if fish.visible_label_frames > 0:
+                fish.visible_label_frames -= 1
+
+        for bubble in bubbles:
+            bubble.y -= bubble.speed
+            if bubble.y < 2:
+                bubble.x = random.randint(2, max(3, width - 3))
+                bubble.y = float(max(5, height - 5))
+
+        if frame % random.randint(34, 72) == 0:
+            fish = random.choice(fishes)
+            fish.visible_label_frames = random.randint(12, 26)
+            if random.random() < 0.08:
+                event = random.choice(RARE_EVENTS)
+            else:
+                event = random.choice(EVENTS).format(name=fish.name, title=fish.title)
+
+        if frame % random.randint(480, 760) == 0 and frame > 0:
+            departing = random.randrange(len(fishes))
+            used_names.discard(fishes[departing].name)
+            fishes[departing] = make_fish(width, height, used_names)
+            event = f"{fishes[departing].name} joined the reef and already has concerns."
+
+        render(fishes, bubbles, event, frame)
+        frame += 1
+        time.sleep(max(0.015, 0.07 / max(0.1, args.speed)))
+
+
+if __name__ == "__main__":
+    main()
